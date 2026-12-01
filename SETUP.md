@@ -15,12 +15,7 @@ About 30 minutes, all free to start. You need three accounts: **GitHub** (keeps 
    - Name: `rosenberg-farm`. Region: **Central EU (Frankfurt)**, the closest to Israel. Choose a strong database password and keep it somewhere safe.
 2. When the project is ready, open **SQL Editor → New query**. Paste all of `supabase/schema.sql`, click **Run**. Then do the same with `supabase/seed.sql`.
    - `seed.sql` adds example products, points and stock so you can try the site, and makes **nadavr33@gmail.com** the owner. Change the email in that file first if you want a different one.
-3. Sign-in emails: open **Authentication → Emails**. In both **Confirm signup** and **Magic Link**, replace the message body with:
-   ```
-   <h2>כניסה לניהול משק רוזנברג</h2>
-   <p>הקוד שלכם: <b>{{ .Token }}</b></p>
-   <p>או לחצו כאן: <a href="{{ .ConfirmationURL }}">כניסה</a></p>
-   ```
+3. Sign-in emails need no changes: the default **Magic Link** email works. (If your plan lets you edit **Authentication → Emails**, you may add `<p>הקוד שלכם: <b>{{ .Token }}</b></p>` to the Magic Link email; admin then also accepts the 6-digit code.)
 4. Open **Project Settings → API** and copy two values for step 3: the **Project URL** and the **anon public** key.
 
 ## 3. Vercel: put the site online
@@ -34,7 +29,9 @@ About 30 minutes, all free to start. You need three accounts: **GitHub** (keeps 
 
 ## 4. First sign-in
 
-1. Open `https://YOUR-ADDRESS/admin`, enter the owner email, and type the code from the email.
+1. Open `https://YOUR-ADDRESS/admin`, enter the owner email, tap **שליחת קישור כניסה**, then tap the link in the email (any browser or phone works). The link lasts an hour and works once.
+   - At the bottom of **Settings**, set a password. After that you can choose **כניסה עם סיסמה** and skip the email.
+   - If no email arrives, or the link keeps failing: in Supabase open **Authentication → Users → Add user → Create new user**, enter the owner email and a password, tick **Auto Confirm User**, then sign in with the password.
 2. In **Settings**, replace the example data: farm details and bank account, products and prices (add photos), distribution points with dates, contact phone and WhatsApp link, delivery areas and days.
 3. In **Orders & distributions**, choose each distribution and set how many of each product it gets.
 4. Place a test order on the site, confirm it in admin, then cancel it.

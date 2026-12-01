@@ -3,7 +3,7 @@
 Pre-order site for משק רוזנברג (Moshav Sde Nitzan): customers order mango, avocado, cherry tomatoes and olive oil for a distribution point or home delivery and pay by bank transfer (Bit and PayBox coming). A few admins manage distributions, stock, orders and settings at `/admin`.
 
 - **Put it online:** [SETUP.md](SETUP.md)
-- **Stack:** Next.js 15 (App Router) · Supabase (Postgres, email-code sign-in, photo storage) · Vercel
+- **Stack:** Next.js 15 (App Router) · Supabase (Postgres, email-link or password sign-in, photo storage) · Vercel
 - **Database:** `supabase/schema.sql` (tables, security rules, ordering functions) and `supabase/seed.sql` (example data)
 
 ## Where things are

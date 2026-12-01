@@ -3,13 +3,13 @@ import { useState } from "react";
 import type { Lang } from "@/lib/types";
 import { T, pick } from "@/lib/i18n";
 import { dt, money } from "@/lib/format";
-import { browserClient } from "@/lib/supabase";
+import { adminClient } from "@/lib/supabase";
 import type { AdminData, DistRow, OrderRow } from "./types";
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
 
 export default function OrdersTab({ data, lang, reload }: { data: AdminData; lang: Lang; reload: () => Promise<void> }) {
-  const sb = browserClient();
+  const sb = adminClient();
   const t = (k: string) => T[lang][k];
   const { dists, products, areas, stock, orders } = data;
   const [filter, setFilter] = useState<string>("all");

@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Lang } from "@/lib/types";
 import { T, pick } from "@/lib/i18n";
 import { safeWa } from "@/lib/format";
-import { browserClient, imageUrl } from "@/lib/supabase";
+import { adminClient, imageUrl } from "@/lib/supabase";
 import { CatIcon } from "../icons";
 import type { AdminData, AreaRow, DistRow, ProductRow } from "./types";
 
@@ -96,7 +96,7 @@ async function shrink(file: File): Promise<Blob> {
 }
 
 export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: AdminData; lang: Lang; reload: () => Promise<void>; ownerEmail: string }) {
-  const sb = browserClient();
+  const sb = adminClient();
   const t = (k: string) => T[lang][k];
   const [newRows, setNewRows] = useState<{ kind: "pickup" | "delivery" | "area" | "product"; key: number }[]>([]);
   const [photoMsg, setPhotoMsg] = useState<{ id: string; ok: boolean; text: string } | null>(null);
