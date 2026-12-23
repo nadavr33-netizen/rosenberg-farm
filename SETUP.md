@@ -1,46 +1,68 @@
-# Putting the Rosenberg Farm site online
+# Putting the Rosenberg Farm site online (Cloudflare)
 
-About 30 minutes, all free to start. You need three accounts: **GitHub** (keeps the code), **Supabase** (keeps orders and settings), **Vercel** (puts the site on the internet).
+About 20 minutes, no terminal needed. Everything runs on **Cloudflare**: the site (Workers), the database (D1) and product photos (R2). The code stays on **GitHub**, and every change merged to `main` goes live by itself.
 
-## 1. GitHub: where the code lives
+## 1. GitHub
 
-1. Create an account at https://github.com (free).
-2. Create a new **private** repository named `rosenberg-farm`. Leave it empty (no README).
-3. In Claude, connect GitHub (claude.ai → Settings → Connectors → GitHub) and give it access to that repository.
-4. Tell Claude it's done; Claude uploads the code.
+The code is in the private repository `nadavr33-netizen/rosenberg-farm`. Nothing to do here.
 
-## 2. Supabase: the database
+## 2. Cloudflare account
 
-1. Create an account at https://supabase.com and click **New project**.
-   - Name: `rosenberg-farm`. Region: **Central EU (Frankfurt)**, the closest to Israel. Choose a strong database password and keep it somewhere safe.
-2. When the project is ready, open **SQL Editor → New query**. Paste all of `supabase/schema.sql`, click **Run**. Then do the same with `supabase/seed.sql`.
-   - `seed.sql` adds example products, points and stock so you can try the site, and makes **nadavr33@gmail.com** the owner. Change the email in that file first if you want a different one.
-3. Sign-in emails need no changes: the default **Magic Link** email works. (If your plan lets you edit **Authentication → Emails**, you may add `<p>הקוד שלכם: <b>{{ .Token }}</b></p>` to the Magic Link email; admin then also accepts the 6-digit code.)
-4. Open **Project Settings → API** and copy two values for step 3: the **Project URL** and the **anon public** key.
+1. Create an account at https://dash.cloudflare.com/sign-up (free, no card needed to start).
+2. Plan: the **free Workers plan** is fine for setting up and testing. Before taking real orders, switch to **Workers Paid** (US$5 a month): the free plan allows 10 ms of computing per request, and sign-in and some pages need more, so on the free plan they can sometimes fail with "Error 1102". Paid allows far more and also covers the database and photo storage this site needs.
 
-## 3. Vercel: put the site online
+## 3. Connect the repository (first deploy)
 
-1. Create an account at https://vercel.com with **Continue with GitHub**.
-2. Click **Add New → Project**, pick the `rosenberg-farm` repository, then open **Environment Variables** and add:
-   - `NEXT_PUBLIC_SUPABASE_URL` = the Project URL
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = the anon public key
-3. Click **Deploy**. After about two minutes you get an address like `rosenberg-farm.vercel.app`.
-4. Back in Supabase, **Authentication → URL Configuration**: set **Site URL** to that address, and add `https://YOUR-ADDRESS/admin` under **Redirect URLs**.
+1. In Cloudflare open **Workers & Pages → Create → Import a repository**. Connect GitHub when asked, then choose `rosenberg-farm`.
+2. Fill in:
+   - **Project name:** `rosenberg-farm` (must match; it is the Worker's name in `wrangler.jsonc`)
+   - **Build command:** `npx opennextjs-cloudflare build`
+   - **Deploy command:** `npm run cf:deploy`
+   - **Production branch:** `main`
+3. Click **Create and deploy**. The first build takes a few minutes. It creates, by itself:
+   - the database `rosenberg-farm` (D1), with all tables and the example data;
+   - the photo store `rosenberg-farm-images` (R2);
+   - the site at an address like `https://rosenberg-farm.<your-name>.workers.dev`.
 
-## 4. First sign-in
+If the deploy log says a database step was not allowed: open **Storage & Databases → D1 → rosenberg-farm → Console**, paste all of `migrations/0001_schema.sql`, run it, then do the same with `migrations/0002_starting_data.sql`.
 
-1. Open `https://YOUR-ADDRESS/admin`, enter the owner email, tap **שליחת קישור כניסה**, then tap the link in the email (any browser or phone works). The link lasts an hour and works once.
-   - At the bottom of **Settings**, set a password. After that you can choose **כניסה עם סיסמה** and skip the email.
-   - If no email arrives, or the link keeps failing: in Supabase open **Authentication → Users → Add user → Create new user**, enter the owner email and a password, tick **Auto Confirm User**, then sign in with the password.
-2. In **Settings**, replace the example data: farm details and bank account, products and prices (add photos), distribution points with dates, contact phone and WhatsApp link, delivery areas and days.
-3. In **Orders & distributions**, choose each distribution and set how many of each product it gets.
-4. Place a test order on the site, confirm it in admin, then cancel it.
+## 4. Owner's first sign-in
+
+1. In Cloudflare open **Workers & Pages → rosenberg-farm → Settings → Variables and Secrets → Add**. Type: **Secret**. Name: `SETUP_CODE`. Value: any long code you make up (at least 8 characters, for example three random words). Save, and let it redeploy.
+2. Open `https://YOUR-ADDRESS/admin`, tap **כניסה ראשונה של בעל המשק** (Farm owner, first sign-in), and enter the owner email (**nadavr33@gmail.com**, set in `migrations/0002_starting_data.sql`), the setup code and a new password.
+   - The setup code works only while the owner has no password, so it is harmless afterwards. You can delete the secret once you're in.
+3. From now on, sign in with the email and password.
+
+## 5. Replace the example data
+
+1. In **Settings**: farm details and bank account, products and prices (add photos), distribution points with dates, contact phone and WhatsApp links, delivery areas and fees. Add other admins at the bottom, each with a first password you pass on to them.
+2. In **Orders & distributions**, choose each distribution and set how many of each product it gets.
+3. Place a test order on the site, confirm it in admin, then cancel it.
 
 ## Good to know
 
-- **Payments**: customers pay by bank transfer, and you confirm each transfer in admin. Bit and PayBox show as "coming soon" until a payment company (for example Grow) is connected; that is the next development step.
-- **Invoices**: issue them for now in your invoicing service (for example Morning) and type the invoice number into the order in admin. Connecting an invoicing service so it happens automatically is a later step.
+- **Payments**: customers pay by bank transfer, and you confirm each transfer in admin. Bit and PayBox show as "coming soon" until a payment company (for example Grow) is connected; that's the next development step.
+- **Invoices**: issue them for now in your invoicing service (for example Morning) and type the invoice number into the order in admin.
 - **Unpaid transfers**: an order not marked paid within the hold time (24 hours by default, changeable in Settings) is cancelled automatically and its stock goes back on sale.
-- **Free plans**: a free Supabase project pauses after a week with no activity. The site checks in with it once a day automatically (`/api/keepalive`, run by Vercel Cron), which normally prevents that. If it does pause, open the project in Supabase and click **Restore project**. The paid plan (about $25 a month) never pauses. Supabase's built-in email sends only a few sign-in emails an hour, which is fine for a handful of admins.
-- **Own domain**: buy one (for example `rosenberg-farm.co.il`) and add it in Vercel → Project → Domains; then update the Site URL in Supabase.
+- **Passwords**: an admin changes their own at the bottom of Settings. The owner can give any other admin a new password from the admin list. If the owner forgets theirs, a developer runs `npm run set-password -- <email>` (needs Wrangler signed in to the Cloudflare account).
+- **No pausing**: unlike the old Supabase free plan, the Cloudflare database never pauses, so no keep-alive job is needed.
+- **Backups**: D1 keeps a history of the database ("Time Travel": 7 days on the free plan, 30 on Paid); restore from **D1 → rosenberg-farm → Time Travel** if something goes badly wrong.
+- **Own domain**: buy one (for example `rosenberg-farm.co.il`), add it to Cloudflare, then **Workers & Pages → rosenberg-farm → Settings → Domains & Routes → Add custom domain**.
 - **Legal pages**: `/terms` and `/privacy` are a starting draft. Have a lawyer review them before a wide launch.
+
+## For developers
+
+```bash
+npm install
+npm run db:migrate:local
+```
+
+```bash
+ADMIN_PASSWORD=testpass123 npm run set-password -- nadavr33@gmail.com --local
+```
+
+```bash
+npm run preview
+```
+
+`npm run preview` builds for Workers and serves it on http://localhost:8787 with a local D1 database and R2 bucket (kept in `.wrangler/`). For the first-sign-in flow locally, put `SETUP_CODE=…` in `.dev.vars`. Schema changes go in a new file `migrations/000N_….sql`; deploys apply it automatically.

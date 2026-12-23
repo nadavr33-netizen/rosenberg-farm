@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Catalog, Distribution, PayMethod } from "@/lib/types";
 import { T, pick } from "@/lib/i18n";
 import { calc, dt, longDate, money, type Line } from "@/lib/format";
-import { browserClient, imageUrl } from "@/lib/supabase";
+import { imageUrl, postJson } from "@/lib/client";
 import { useLang } from "./useLang";
 import Header from "./Header";
 import { CatIcon, LOCK } from "./icons";
@@ -300,12 +300,10 @@ export default function Shop({ catalog }: { catalog: Catalog }) {
     setBusy(true); setErr("");
     const items: Record<string, number> = {};
     lines.forEach((l) => (items[l.pid] = l.q));
-    const { data, error } = await browserClient().rpc("place_order", {
-      payload: {
-        distribution_id: ev.id, area_id: ev.type === "delivery" ? area : null, pay_method: pay, lang, items,
-        customer: { name: d.name, phone: d.phone, email: d.email, address: d.address, city: d.city, notes: d.notes,
-          biz_name: d.biz ? d.bizName : "", biz_id: d.biz ? d.bizId : "", sms_opt_in: d.sms },
-      },
+    const { data, error } = await postJson<{ order_no: string; token: string }>("/api/order", {
+      distribution_id: ev.id, area_id: ev.type === "delivery" ? area : null, pay_method: pay, lang, items,
+      customer: { name: d.name, phone: d.phone, email: d.email, address: d.address, city: d.city, notes: d.notes,
+        biz_name: d.biz ? d.bizName : "", biz_id: d.biz ? d.bizId : "", sms_opt_in: d.sms },
     });
     if (error || !data) {
       const m = error?.message || "";

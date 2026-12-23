@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Lang } from "@/lib/types";
 import { T, pick } from "@/lib/i18n";
 import { safeWa } from "@/lib/format";
-import { adminClient, imageUrl } from "@/lib/supabase";
+import { adminAction, deletePhoto, imageUrl, uploadPhoto as sendPhoto } from "@/lib/client";
 import { CatIcon } from "../icons";
 import type { AdminData, AreaRow, DistRow, ProductRow } from "./types";
 
@@ -95,30 +95,26 @@ async function shrink(file: File): Promise<Blob> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: AdminData; lang: Lang; reload: () => Promise<void>; ownerEmail: string }) {
-  const sb = adminClient();
+export default function SettingsTab({ data, lang, reload, ownerEmail, isOwner }: { data: AdminData; lang: Lang; reload: () => Promise<void>; ownerEmail: string; isOwner: boolean }) {
   const t = (k: string) => T[lang][k];
   const [newRows, setNewRows] = useState<{ kind: "pickup" | "delivery" | "area" | "product"; key: number }[]>([]);
   const [photoMsg, setPhotoMsg] = useState<{ id: string; ok: boolean; text: string } | null>(null);
-  const [adm, setAdm] = useState({ name: "", email: "", phone: "" });
+  const [adm, setAdm] = useState({ name: "", email: "", phone: "", password: "" });
+  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [resetPw, setResetPw] = useState("");
   const [admMsg, setAdmMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [admAsk, setAdmAsk] = useState<string | null>(null);
   const areaOpts: [string, string][] = data.areas.filter((a) => a.active).map((a) => [a.id, pick(a, "name", lang)]);
   const catOpts: [string, string][] = (["mango", "avocado", "tomato", "oil"] as const).map((c) => [c, t("catName")[c]]);
 
-  const err = (e: { message: string; code?: string } | null) => (e ? `${t("saveErr")} (${e.message})` : null);
+  const err = (e: { message: string } | null) => (e ? `${t("saveErr")} (${e.message})` : null);
   const nm = (x: unknown) => String(x ?? "").trim();
 
   /** Delete, or archive when orders still point at the record. */
   const remove = async (table: string, id: string) => {
-    const { error } = await sb.from(table).delete().eq("id", id);
-    if (error?.code === "23503") {
-      const r = await sb.from(table).update({ active: false }).eq("id", id);
-      await reload();
-      return r.error ? err(r.error) : t("archived");
-    }
+    const { data: r, error } = await adminAction<{ archived: boolean }>("remove", { table, id });
     await reload();
-    return err(error);
+    return error ? err(error) : r?.archived ? t("archived") : null;
   };
 
   const distFields = (type: "pickup" | "delivery"): Field[] => type === "pickup" ? [
@@ -140,7 +136,7 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
     if (nm(r.whatsapp) && !safeWa(nm(r.whatsapp))) return t("cfgWaErr");
     const body = { type: r.type, date: r.date, time_label: nm(r.time_label), name_he: nm(r.name_he), name_en: nm(r.name_en), place_he: nm(r.place_he), place_en: nm(r.place_en),
       phone: nm(r.phone), whatsapp: nm(r.whatsapp), area_ids: r.area_ids || [], active: r.active !== false };
-    const { error } = isNew ? await sb.from("distributions").insert(body) : await sb.from("distributions").update(body).eq("id", r.id);
+    const { error } = await adminAction("save", { table: "distributions", id: isNew ? null : r.id, values: body });
     if (!error) await reload();
     return err(error);
   };
@@ -152,7 +148,7 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
   const saveArea = async (r: Row, isNew: boolean) => {
     if (!nm(r.name_he) || !(Number(r.fee) >= 0) || r.fee === "") return t("cfgErr");
     const body = { name_he: nm(r.name_he), name_en: nm(r.name_en), fee: Number(r.fee), active: r.active !== false };
-    const { error } = isNew ? await sb.from("areas").insert(body) : await sb.from("areas").update(body).eq("id", r.id);
+    const { error } = await adminAction("save", { table: "areas", id: isNew ? null : r.id, values: body });
     if (!error) await reload();
     return err(error);
   };
@@ -168,7 +164,7 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
     if (!nm(r.name_he) || r.price === "" || !(Number(r.price) >= 0)) return t("cfgErr");
     const body = { cat: r.cat, name_he: nm(r.name_he), name_en: nm(r.name_en), unit_he: nm(r.unit_he), unit_en: nm(r.unit_en), note_he: nm(r.note_he), note_en: nm(r.note_en),
       price: Number(r.price), vat: Boolean(r.vat), active: r.active !== false };
-    const { error } = isNew ? await sb.from("products").insert(body) : await sb.from("products").update(body).eq("id", r.id);
+    const { error } = await adminAction("save", { table: "products", id: isNew ? null : r.id, values: body });
     if (!error) await reload();
     return err(error);
   };
@@ -178,19 +174,15 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
     try {
       let blob: Blob = file, type = file.type || "image/jpeg";
       try { blob = await shrink(file); type = "image/jpeg"; } catch { /* keep the original file */ }
-      const path = `${p.id}/${Date.now()}.jpg`;
-      const up = await sb.storage.from("product-images").upload(path, blob, { contentType: type, upsert: false });
+      const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+      const up = await sendPhoto(p.id, blob.type ? blob : new Blob([blob], { type }), `photo.${ext}`);
       if (up.error) throw up.error;
-      const { error } = await sb.from("products").update({ image_path: path }).eq("id", p.id);
-      if (error) throw error;
-      if (p.image_path) await sb.storage.from("product-images").remove([p.image_path]);
       setPhotoMsg({ id: p.id, ok: true, text: t("saved") });
       await reload();
     } catch { setPhotoMsg({ id: p.id, ok: false, text: t("phFail") }); }
   };
   const removePhoto = async (p: ProductRow) => {
-    await sb.from("products").update({ image_path: null }).eq("id", p.id);
-    if (p.image_path) await sb.storage.from("product-images").remove([p.image_path]);
+    await deletePhoto(p.id);
     await reload();
   };
   const photoBlock = (p: ProductRow) => {
@@ -222,7 +214,7 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
     const h = Number(r.transfer_hold_hours);
     if (!nm(r.name_he) || !(h >= 1 && h <= 168)) return t("cfgErr");
     const { id: _id, updated_at: _u, ...body } = r as Row & { id: number; updated_at?: string };
-    const { error } = await sb.from("farm_settings").update({ ...body, transfer_hold_hours: h, updated_at: new Date().toISOString() }).eq("id", 1);
+    const { error } = await adminAction("saveFarm", { values: { ...body, transfer_hold_hours: h } });
     if (!error) await reload();
     return err(error);
   };
@@ -230,12 +222,19 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
   const addAdmin = async () => {
     const email = adm.email.trim().toLowerCase();
     if (!adm.name.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setAdmMsg({ ok: false, text: t("admBadEmail") }); return; }
-    const { error } = await sb.from("admins").insert({ email, name: adm.name.trim(), phone: adm.phone.trim() });
+    if (adm.password.length < 8) { setAdmMsg({ ok: false, text: t("pwShort") }); return; }
+    const { error } = await adminAction("addAdmin", { email, name: adm.name.trim(), phone: adm.phone.trim(), password: adm.password });
     if (error) setAdmMsg({ ok: false, text: err(error)! });
-    else { setAdm({ name: "", email: "", phone: "" }); setAdmMsg({ ok: true, text: t("admAdded")(adm.name.trim()) }); await reload(); }
+    else { setAdm({ name: "", email: "", phone: "", password: "" }); setAdmMsg({ ok: true, text: t("admAdded")(adm.name.trim()) }); await reload(); }
+  };
+  const resetPassword = async (email: string) => {
+    if (resetPw.length < 8) { setAdmMsg({ ok: false, text: t("pwShort") }); return; }
+    const { error } = await adminAction("resetAdminPassword", { email, password: resetPw });
+    setAdmMsg(error ? { ok: false, text: err(error)! } : { ok: true, text: t("pwResetDone")(email) });
+    if (!error) { setResetFor(null); setResetPw(""); }
   };
   const removeAdmin = async (email: string) => {
-    const { error } = await sb.from("admins").delete().eq("email", email);
+    const { error } = await adminAction("removeAdmin", { email });
     setAdmAsk(null);
     setAdmMsg(error ? { ok: false, text: err(error)! } : { ok: true, text: t("admRemoved")(email) });
     await reload();
@@ -305,6 +304,13 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
             {data.admins.map((a) => (
               <div className="adrow" key={a.email}>
                 <div className="pmain"><b>{a.name || a.email}</b><div className="pnote" dir="ltr">{[a.email, a.phone].filter(Boolean).join(" · ")}</div></div>
+                {isOwner && a.email !== ownerEmail.toLowerCase() ? (resetFor === a.email
+                  ? <span className="rowacts">
+                      <input className="ci" type="password" dir="ltr" autoComplete="new-password" placeholder={t("pwNew")} value={resetPw} onChange={(e) => setResetPw(e.target.value)} />
+                      <button className="link" onClick={() => resetPassword(a.email)}>{t("pwSave")}</button>
+                      <button className="link" onClick={() => { setResetFor(null); setResetPw(""); }}>{t("admKeep")}</button>
+                    </span>
+                  : <button className="link" onClick={() => { setResetFor(a.email); setResetPw(""); }}>{t("pwReset")}</button>) : null}
                 {a.is_owner ? <span className="tag">{t("admOwnerTag")}</span>
                   : a.email === ownerEmail.toLowerCase() ? null
                   : admAsk === a.email
@@ -317,6 +323,7 @@ export default function SettingsTab({ data, lang, reload, ownerEmail }: { data: 
             <label className="cf"><span>{t("adm_name")}</span><input className="ci" id="adm-name" value={adm.name} onChange={(e) => setAdm({ ...adm, name: e.target.value })} /></label>
             <label className="cf"><span>{t("adm_email")}</span><input className="ci" id="adm-email" type="email" dir="ltr" value={adm.email} onChange={(e) => setAdm({ ...adm, email: e.target.value })} /></label>
             <label className="cf"><span>{t("adm_phone")}</span><input className="ci" id="adm-phone" type="tel" dir="ltr" value={adm.phone} onChange={(e) => setAdm({ ...adm, phone: e.target.value })} /></label>
+            <label className="cf"><span>{t("adm_pw")}</span><input className="ci" id="adm-pw" type="password" dir="ltr" autoComplete="new-password" value={adm.password} onChange={(e) => setAdm({ ...adm, password: e.target.value })} /></label>
           </div>
           <div className="cardfoot"><span>{admMsg ? <span className={admMsg.ok ? "ok-inline" : "err-inline"}>{admMsg.text}</span> : null}</span><button className="primary" onClick={addAdmin}>{t("admAdd")}</button></div>
         </div>

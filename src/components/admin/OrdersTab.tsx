@@ -3,13 +3,12 @@ import { useState } from "react";
 import type { Lang } from "@/lib/types";
 import { T, pick } from "@/lib/i18n";
 import { dt, money } from "@/lib/format";
-import { adminClient } from "@/lib/supabase";
+import { adminAction } from "@/lib/client";
 import type { AdminData, DistRow, OrderRow } from "./types";
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
 
 export default function OrdersTab({ data, lang, reload }: { data: AdminData; lang: Lang; reload: () => Promise<void> }) {
-  const sb = adminClient();
   const t = (k: string) => T[lang][k];
   const { dists, products, areas, stock, orders } = data;
   const [filter, setFilter] = useState<string>("all");
@@ -42,16 +41,12 @@ export default function OrdersTab({ data, lang, reload }: { data: AdminData; lan
     if (error) setNote({ ok: false, text: `${t("saveErr")} (${error.message})` });
     await reload();
   };
-  const setStatus = (o: OrderRow, status: OrderRow["status"]) => act(() => sb.from("orders").update({
-    status,
-    ...(status === "paid" && !o.paid_at ? { paid_at: new Date().toISOString() } : {}),
-    ...(status === "closed" ? { closed_at: new Date().toISOString() } : {}),
-  }).eq("id", o.id));
-  const setInvoice = (o: OrderRow, v: string) => { if (v !== o.invoice_no) act(() => sb.from("orders").update({ invoice_no: v.trim() }).eq("id", o.id)); };
+  const setStatus = (o: OrderRow, status: OrderRow["status"]) => act(() => adminAction("setStatus", { id: o.id, status }));
+  const setInvoice = (o: OrderRow, v: string) => { if (v !== o.invoice_no) act(() => adminAction("setInvoice", { id: o.id, invoice_no: v.trim() })); };
   const setAlloc = async (did: string, pid: string, v: number) => {
     const s = sold(did, pid);
     if (!(v >= s)) { setNote({ ok: false, text: t("allocBelowSold") }); return; }
-    await act(() => sb.from("stock").upsert({ distribution_id: did, product_id: pid, allocated: Math.round(v) }));
+    await act(() => adminAction("setStock", { distribution_id: did, product_id: pid, allocated: Math.round(v) }));
   };
 
   // ---------- CSV ----------

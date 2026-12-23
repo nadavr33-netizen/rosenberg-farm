@@ -1,11 +1,9 @@
 import Link from "next/link";
-import { configured, serverClient } from "@/lib/supabase";
+import { getFarmPublic } from "@/lib/db";
 import type { Farm } from "@/lib/types";
 
 export async function getFarm(): Promise<Farm | null> {
-  if (!configured) return null;
-  const { data } = await serverClient().rpc("get_catalog");
-  return data ? (data as { farm: Farm }).farm : null;
+  try { return await getFarmPublic(); } catch { return null; }
 }
 
 export function LegalShell({ children }: { children: React.ReactNode }) {

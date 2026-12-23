@@ -1,5 +1,5 @@
 import OrderPage from "@/components/OrderPage";
-import { configured, serverClient } from "@/lib/supabase";
+import { getFarmPublic, getOrder } from "@/lib/db";
 import type { OrderView } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -14,14 +14,8 @@ export default async function Order({ params, searchParams }: {
   const { t } = await searchParams;
   let order: OrderView | null = null;
   let farm = null;
-  if (configured && t && UUID.test(t)) {
-    const sb = serverClient();
-    const [o, c] = await Promise.all([
-      sb.rpc("get_order", { p_order_no: decodeURIComponent(orderNo), p_token: t }),
-      sb.rpc("get_catalog"),
-    ]);
-    order = (o.data as OrderView) || null;
-    farm = c.data ? (c.data as { farm: unknown }).farm : null;
+  if (t && UUID.test(t)) {
+    [order, farm] = await Promise.all([getOrder(decodeURIComponent(orderNo), t), getFarmPublic()]);
   }
   return <OrderPage order={order} farm={farm as never} />;
 }

@@ -1,0 +1,22 @@
+{
+  // Cloudflare Worker that runs the whole site. See SETUP.md.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rosenberg-farm",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      // Created automatically on the first deploy; found by name afterwards, so no id is needed here.
+      "database_name": "rosenberg-farm",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    // Product photos. Also created automatically on the first deploy.
+    { "binding": "IMAGES", "bucket_name": "rosenberg-farm-images" }
+  ]
+}

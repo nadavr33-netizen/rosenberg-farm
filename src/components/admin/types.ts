@@ -23,7 +23,7 @@ export interface OrderRow {
   invoice_no: string; hold_until: string | null; created_at: string; paid_at: string | null; closed_at: string | null;
   order_items: ItemRow[];
 }
-export interface AdminRow { email: string; name: string; phone: string; is_owner: boolean; added_at: string }
+export interface AdminRow { email: string; name: string; phone: string; is_owner: boolean; added_at: string; has_password: boolean }
 
 export interface AdminData {
   farm: FarmRow; areas: AreaRow[]; products: ProductRow[]; dists: DistRow[]; stock: StockRow[]; orders: OrderRow[]; admins: AdminRow[];
